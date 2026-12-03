@@ -1,8 +1,9 @@
 """Модуль c сериализаторами"""
 
+from drf_yasg import openapi
 from rest_framework import serializers
 
-from quiz.models import Category, Question, Quiz
+from quiz.models import Category, Question, Quiz, validate_answer_options
 from quiz.services.category import CategoryService
 from quiz.services.question import QuestionService
 from quiz.services.quiz import QuizService
@@ -26,6 +27,20 @@ class CategorySerializer(serializers.ModelSerializer):
         return CategoryService().update_category(instance.pk, validated_data)
 
 
+class AnswerOptionsField(serializers.JSONField):
+    """JSON-массив вариантов ответа."""
+
+    class Meta:
+        """Формат вариантов ответа в Swagger."""
+
+        swagger_schema_fields = {
+            'type': openapi.TYPE_ARRAY,
+            'items': openapi.Items(type=openapi.TYPE_STRING),
+            'min_items': 2,
+            'unique_items': True,
+        }
+
+
 class QuestionSerializer(serializers.ModelSerializer):
     """Сериализатор для вопросов"""
 
@@ -39,6 +54,7 @@ class QuestionSerializer(serializers.ModelSerializer):
         queryset=Quiz.objects.all(),
         pk_field=serializers.IntegerField(min_value=1),
     )
+    options = AnswerOptionsField(validators=[validate_answer_options])
 
     class Meta:
         """Поля вопроса в API."""

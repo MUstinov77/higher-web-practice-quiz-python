@@ -5,6 +5,18 @@ from django.urls import reverse
 from quiz.models import Category, Question, Quiz
 
 
+def test_swagger_describes_options_as_array(client: Client) -> None:
+    """Описать варианты ответа как массив уникальных строк в схеме API."""
+    response = client.get(reverse('schema-json', kwargs={'format': 'json'}))
+
+    assert response.status_code == 200
+    options = response.json()['definitions']['Question']['properties']['options']
+    assert options['type'] == 'array'
+    assert options['items']['type'] == 'string'
+    assert options['minItems'] == 2
+    assert options['uniqueItems'] is True
+
+
 @pytest.mark.django_db
 class TestCategoryAPI:
     def test_create_and_get_category(self, client: Client) -> None:
@@ -95,6 +107,15 @@ class TestQuizAPI:
         assert response.status_code == 200
         assert response.json() == []
 
+    def test_search_quiz_title_with_slash(self, client: Client) -> None:
+        """Найти квиз по фрагменту названия с закодированным слешем."""
+        quiz = Quiz.objects.create(title='Fractions 1/2')
+
+        response = client.get('/api/quiz/by_title/1%2F2')
+
+        assert response.status_code == 200
+        assert [item['id'] for item in response.json()] == [quiz.pk]
+
     def test_random_question_for_quiz(self, client: Client, question: Question, question_payload: dict) -> None:
         """Выбрать вопрос из нужного квиза при наличии вопросов в других квизах."""
         other_quiz = Quiz.objects.create(title='Another quiz')
@@ -159,6 +180,15 @@ class TestQuestionAPI:
         assert response.status_code == 200
         assert response.json() == []
 
+    def test_search_question_text_with_slash(self, client: Client, question_payload: dict) -> None:
+        """Найти вопрос по фрагменту текста с закодированным слешем."""
+        question = Question.objects.create(**(question_payload | {'text': 'What is 1/2 as a decimal?'}))
+
+        response = client.get('/api/question/by_text/1%2F2')
+
+        assert response.status_code == 200
+        assert [item['id'] for item in response.json()] == [question.pk]
+
     @pytest.mark.parametrize(('answer', 'expected'), [('Mercury', True), ('Venus', False)])
     def test_check_answer(self, client: Client, question: Question, answer: str, expected: bool) -> None:
         """Вернуть результат для правильного и неправильного ответа."""
@@ -193,6 +223,11 @@ class TestQuestionAPI:
         [
             pytest.param('options', ['Mercury'], id='one-option'),
             pytest.param('options', {'first': 'Mercury', 'second': 'Venus'}, id='options-object'),
+            pytest.param('options', ['Mercury', 'Venus', 'Mercury'], id='duplicate-option'),
+            pytest.param('options', ['Mercury', None], id='null-option'),
+            pytest.param('options', ['Mercury', {'label': 'Venus'}], id='object-option'),
+            pytest.param('options', ['Mercury', 2], id='numeric-option'),
+            pytest.param('options', ['Mercury', ' \t '], id='blank-option'),
             pytest.param('correct_answer', 'Earth', id='answer-outside-options'),
             pytest.param('category_id', 999_999, id='unknown-category'),
             pytest.param('quiz_id', 999_999, id='unknown-quiz'),

@@ -35,6 +35,20 @@ class TestCategoryService:
         updated = self.service.update_category(category.id, {'title': 'New'})
         assert updated.title == 'New'
 
+    def test_rejects_whitespace_title(self) -> None:
+        """Отклонить название из пробелов при создании и обновлении категории."""
+        with pytest.raises(ValidationError) as create_error:
+            self.service.create_category(' \t ')
+        assert 'title' in create_error.value.message_dict
+        assert not Category.objects.exists()
+
+        category = self.service.create_category('Science')
+        with pytest.raises(ValidationError) as update_error:
+            self.service.update_category(category.pk, {'title': ' \t '})
+        assert 'title' in update_error.value.message_dict
+        category.refresh_from_db()
+        assert category.title == 'Science'
+
     def test_delete_category(self) -> None:
         """Тест удаления категории"""
 
@@ -62,6 +76,21 @@ class TestQuizService:
         with pytest.raises(Quiz.DoesNotExist):
             service.get_quiz(quiz.pk)
 
+    def test_rejects_whitespace_title(self) -> None:
+        """Отклонить название из пробелов при создании и обновлении квиза."""
+        service = QuizService()
+        with pytest.raises(ValidationError) as create_error:
+            service.create_quiz({'title': ' \t '})
+        assert 'title' in create_error.value.message_dict
+        assert not Quiz.objects.exists()
+
+        quiz = service.create_quiz({'title': 'Solar system'})
+        with pytest.raises(ValidationError) as update_error:
+            service.update_quiz(quiz.pk, {'title': ' \t '})
+        assert 'title' in update_error.value.message_dict
+        quiz.refresh_from_db()
+        assert quiz.title == 'Solar system'
+
     def test_search_quizzes_by_title(self) -> None:
         """Найти совпадения по фрагменту названия и вернуть пустой список без совпадений."""
         solar_system = Quiz.objects.create(title='The Solar System')
@@ -80,6 +109,7 @@ class TestQuestionService:
         service = QuestionService()
         payload = question_payload.copy()
         quiz_id = payload.pop('quiz_id')
+        payload['options'] = ['Mercury', 'Venus', 'Earth']
         created = service.create_question(quiz_id, payload)
 
         assert service.list_questions() == [created]
@@ -136,6 +166,17 @@ class TestQuestionService:
         question.refresh_from_db()
         assert question.options == original_options
         assert question.correct_answer == original_answer
+
+    def test_rejects_duplicate_answer_options(self, question: Question) -> None:
+        """Отклонить повторяющиеся варианты при обновлении через сервис."""
+        original_options = question.options.copy()
+
+        with pytest.raises(ValidationError) as error:
+            QuestionService().update_question(question.pk, {'options': ['Mercury', 'Mercury']})
+
+        assert 'options' in error.value.message_dict
+        question.refresh_from_db()
+        assert question.options == original_options
 
     def test_update_options_and_answer_together(self, question: Question) -> None:
         """Сохранить согласованные варианты и правильный ответ одним обновлением."""

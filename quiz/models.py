@@ -1,19 +1,23 @@
 """Модуль c моделями приложения quiz"""
 
 from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 from django.db import models
+
+
+validate_nonblank_title = RegexValidator(regex=r'\S', message='Введите название.', code='blank_title')
 
 
 class Category(models.Model):
     """Модель категории вопросов"""
 
-    title = models.CharField(max_length=100)
+    title = models.CharField(max_length=100, validators=[validate_nonblank_title])
 
 
 class Quiz(models.Model):
     """Модель квиза"""
 
-    title = models.CharField(max_length=200)
+    title = models.CharField(max_length=200, validators=[validate_nonblank_title])
     description = models.CharField(max_length=500, blank=True)
 
 
@@ -26,9 +30,13 @@ class Difficulty(models.TextChoices):
 
 
 def validate_answer_options(options: object) -> None:
-    """Проверьте, что варианты ответа представлены массивом из двух или более элементов."""
+    """Проверьте, что список содержит минимум две разные непустые строки."""
     if not isinstance(options, list) or len(options) < 2:
         raise ValidationError('Укажите массив из двух или более вариантов ответа.', code='invalid_options')
+    if any(not isinstance(option, str) or not option.strip() for option in options):
+        raise ValidationError('Каждый вариант ответа должен быть непустой строкой.', code='invalid_option')
+    if len(set(options)) != len(options):
+        raise ValidationError('Варианты ответа должны быть уникальными.', code='duplicate_options')
 
 
 class Question(models.Model):
