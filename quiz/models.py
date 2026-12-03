@@ -13,12 +13,20 @@ class Category(models.Model):
 
     title = models.CharField(max_length=100, validators=[validate_nonblank_title])
 
+    def __str__(self) -> str:
+        """Показать название категории."""
+        return self.title
+
 
 class Quiz(models.Model):
     """Модель квиза"""
 
     title = models.CharField(max_length=200, validators=[validate_nonblank_title])
     description = models.CharField(max_length=500, blank=True)
+
+    def __str__(self) -> str:
+        """Показать название квиза."""
+        return self.title
 
 
 class Difficulty(models.TextChoices):
@@ -50,6 +58,10 @@ class Question(models.Model):
     correct_answer = models.TextField()
     explanation = models.CharField(max_length=250, blank=True)
     difficulty = models.CharField(max_length=6, choices=Difficulty.choices)
+
+    def __str__(self) -> str:
+        """Показать текст вопроса."""
+        return self.text
 
     def clean(self) -> None:
         """Проверьте, что правильный ответ входит в список вариантов."""

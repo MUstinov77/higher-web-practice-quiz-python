@@ -1,5 +1,7 @@
 import pytest
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from quiz.models import Category, Question, Quiz
@@ -140,6 +142,26 @@ class TestQuizAPI:
 
 @pytest.mark.django_db
 class TestQuestionAPI:
+    def test_serializes_questions_with_related_ids_in_one_query(
+        self, client: Client, question: Question, question_payload: dict,
+    ) -> None:
+        """Отдать список вопросов с category_id и quiz_id одним запросом."""
+        category = Category.objects.create(title='History')
+        quiz = Quiz.objects.create(title='Ancient world')
+        question_payload.update({'category_id': category.pk, 'quiz_id': quiz.pk})
+        other_question = Question.objects.create(**question_payload)
+        url = reverse('question-create')
+
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(url)
+
+        assert response.status_code == 200
+        assert {item['id']: (item['category_id'], item['quiz_id']) for item in response.json()} == {
+            question.pk: (question.category_id, question.quiz_id),
+            other_question.pk: (category.pk, quiz.pk),
+        }
+        assert len(queries) == 1
+
     def test_create_update_and_delete_question(self, client: Client, question_payload: dict) -> None:
         """Проверить, что API сохраняет данные вопроса и его связи."""
         list_url = reverse('question-create')
